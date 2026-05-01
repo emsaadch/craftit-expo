@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "CraftIt",
+    "slug": "craftit-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "craftit",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.craftit.mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "CraftIt needs camera access to update your profile photo.",
+        "NSPhotoLibraryUsageDescription": "CraftIt needs photo library access to select your profile photo.",
+        "NSUserNotificationsUsageDescription": "CraftIt sends you order and message notifications."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0f0623"
+      },
+      "package": "com.craftit.mobile",
+      "largeHeap": true,
+      "permissions": [
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.VIBRATE",
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "color": "#9333ea",
+          "defaultChannel": "default"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "CraftIt needs access to your photos to update your profile picture."
+        }
+      ],
+      "expo-web-browser"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "9fc5a378-eaa9-439b-8795-388ba33717ad"
+      }
+    }
+  }
+}
