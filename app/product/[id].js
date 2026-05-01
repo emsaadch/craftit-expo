@@ -109,36 +109,20 @@ export default function ProductDetailScreen() {
         return;
       }
 
-      // NOTE: canOpenURL() is unreliable for intent:// on Android 11+ due to
-      // package visibility restrictions — it returns false even when ARCore IS
-      // installed. We skip that check and call openURL() directly instead.
-      const arCorePlayStoreUrl =
-        'https://play.google.com/store/apps/details?id=com.google.ar.core';
-      const intentUrl =
-        `intent://arvr.google.com/scene-viewer/1.0` +
+      // Instead of an intent:// URL (which gets blocked by Android 11+ package
+      // visibility restrictions, causing it to fail even when AR is installed),
+      // we use the standard HTTPS link. This safely routes through the browser,
+      // which will instantly deep-link into Scene Viewer if ARCore is present.
+      const sceneViewerUrl =
+        `https://arvr.google.com/scene-viewer/1.0` +
         `?file=${encodeURIComponent(modelUrl)}` +
         `&mode=ar_preferred` +
-        `&title=${encodeURIComponent(product.name || '3D Model')}` +
-        `#Intent;scheme=https;` +
-        `action=android.intent.action.VIEW;` +
-        `S.browser_fallback_url=${encodeURIComponent(arCorePlayStoreUrl)};` +
-        `end;`;
+        `&title=${encodeURIComponent(product.name || '3D Model')}`;
 
       try {
-        await Linking.openURL(intentUrl);
+        await Linking.openURL(sceneViewerUrl);
       } catch (e) {
-        // Only reaches here if Android truly cannot resolve the intent at all.
-        Alert.alert(
-          'AR Not Available',
-          'Could not launch AR viewer. Make sure "Google Play Services for AR" is installed and up to date.',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Open Play Store',
-              onPress: () => Linking.openURL(arCorePlayStoreUrl),
-            },
-          ]
-        );
+        Alert.alert('AR Error', 'Could not open the AR viewer.');
       }
     } else {
       Alert.alert('AR Not Available', 'AR mode is only supported on Android devices.');
