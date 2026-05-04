@@ -3,12 +3,17 @@ import { View, Text, TextInput, StyleSheet } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "expo-router";
 import ConversationCard from "../../components/chat/ConversationCard";
 import EmptyState from "../../components/common/EmptyState";
 import Skeleton from "../../components/ui/Skeleton";
 import { useChatInbox } from "../../hooks/useChat";
+import { useAuthStore } from "../../store/authStore";
 import { fonts, sizes, radius } from "../../constants/theme";
 import { useTheme } from "../../hooks/useTheme";
+
+// Must match staleTime in useChatInbox (60s)
+const STALE_MS = 60 * 1000;
 
 export default function MessagesScreen() {
   const insets = useSafeAreaInsets();
@@ -16,7 +21,25 @@ export default function MessagesScreen() {
   const styles = React.useMemo(() => createStyles(colors), [colors]);
   const [search, setSearch] = useState("");
   const [refreshing, setRefreshing] = useState(false);
-  const { data: conversations, isLoading, refetch } = useChatInbox();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const {
+    data: conversations,
+    isLoading,
+    refetch,
+    dataUpdatedAt,
+  } = useChatInbox();
+
+  // Stale-while-revalidate: only refetch if cached data is older than STALE_MS.
+  // This prevents the list from flashing/reloading every time the tab is focused.
+  useFocusEffect(
+    useCallback(() => {
+      if (!isAuthenticated) return;
+      const ageMs = Date.now() - (dataUpdatedAt || 0);
+      if (ageMs > STALE_MS) {
+        refetch();
+      }
+    }, [isAuthenticated, refetch, dataUpdatedAt]),
+  );
 
   const filtered = (conversations || []).filter((c) => {
     if (!search) return true;
@@ -56,7 +79,8 @@ export default function MessagesScreen() {
         />
       </View>
 
-      {isLoading ? (
+      {/* Show skeleton only on the very first load (no cached data yet) */}
+      {isLoading && !conversations ? (
         <View style={{ paddingTop: 8 }}>
           {[...Array(5)].map((_, i) => (
             <Skeleton

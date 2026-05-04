@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 
 import ScreenHeader from "../components/common/ScreenHeader";
 import EmptyState from "../components/common/EmptyState";
@@ -16,7 +17,6 @@ import { useWishlist, useWishlistToggle } from "../hooks/useWishlist";
 import { fonts, sizes, radius, shadow } from "../constants/theme";
 import { useTheme } from "../hooks/useTheme";
 import { formatPrice } from "../utils/formatPrice";
-import { Ionicons } from "@expo/vector-icons";
 
 export default function WishlistScreen() {
   const router = useRouter();
@@ -128,6 +128,20 @@ export default function WishlistScreen() {
           }
           renderItem={({ item, section }) => {
             const isProduct = section.itemType === "product";
+
+            // FIX: expo-image crashes when source={{ uri: undefined }}.
+            // Only pass a source object when the URI is a non-empty string.
+            const rawUri = isProduct
+              ? item.images?.[0] || item.imageUrl
+              : item.profilePicture ||
+                item.profileImage ||
+                item.logoUrl ||
+                item.imageUrl;
+            const imageSource =
+              typeof rawUri === "string" && rawUri.length > 0
+                ? { uri: rawUri }
+                : null;
+
             return (
               <TouchableOpacity
                 style={[styles.item, shadow.sm]}
@@ -140,15 +154,23 @@ export default function WishlistScreen() {
                 }
                 activeOpacity={0.9}
               >
-                <Image
-                  source={{
-                    uri: isProduct
-                      ? item.images?.[0] || item.imageUrl
-                      : item.profileImage || item.logoUrl || item.imageUrl,
-                  }}
-                  style={styles.thumb}
-                  contentFit="cover"
-                />
+                {/* Image — show placeholder icon when no valid URI */}
+                {imageSource ? (
+                  <Image
+                    source={imageSource}
+                    style={styles.thumb}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <View style={[styles.thumb, styles.thumbPlaceholder]}>
+                    <Ionicons
+                      name={isProduct ? "image-outline" : "business-outline"}
+                      size={28}
+                      color={colors.textPlaceholder}
+                    />
+                  </View>
+                )}
+
                 <View style={styles.info}>
                   <Text style={styles.name} numberOfLines={2}>
                     {isProduct
@@ -167,6 +189,7 @@ export default function WishlistScreen() {
                     </Text>
                   )}
                 </View>
+
                 <TouchableOpacity
                   onPress={() =>
                     toggleWishlist({
@@ -206,6 +229,10 @@ const createStyles = (colors) =>
       height: 60,
       borderRadius: radius.sm,
       backgroundColor: colors.backgroundAlt,
+    },
+    thumbPlaceholder: {
+      alignItems: "center",
+      justifyContent: "center",
     },
     info: { flex: 1 },
     name: {

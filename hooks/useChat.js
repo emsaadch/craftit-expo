@@ -1,20 +1,24 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getChatInbox,
   getChatThread,
   sendMessage,
   markThreadRead,
-} from '../services/chatService';
-import { queryKeys } from '../constants/queryKeys';
+} from "../services/chatService";
+import { queryKeys } from "../constants/queryKeys";
+import { useAuthStore } from "../store/authStore";
 
 /**
  * Chat inbox — all conversations.
+ * FIXED: raised staleTime to 60s (was 30s) to reduce unnecessary refetches
+ * when switching between tabs quickly. A useFocusEffect guard in messages.js
+ * handles stale-while-revalidate for longer gaps.
  */
 export function useChatInbox() {
   return useQuery({
     queryKey: queryKeys.chat.inbox(),
     queryFn: getChatInbox,
-    staleTime: 30 * 1000,
+    staleTime: 60 * 1000, // 60 seconds
   });
 }
 
@@ -32,23 +36,27 @@ export function useChatThread(orderId) {
 
 /**
  * Send a message in a chat thread.
- * Optimistically inserts the message into the cache.
+ * Optimistically inserts the message into the cache with correct sender info
+ * so it immediately appears on the right side (purple bubble) without flicker.
  */
 export function useSendMessage(orderId) {
   const queryClient = useQueryClient();
+  const user = useAuthStore((s) => s.user);
 
   return useMutation({
     mutationFn: (content) => sendMessage(orderId, content),
 
-    // Optimistic update
     onMutate: async (content) => {
-      await queryClient.cancelQueries({ queryKey: queryKeys.chat.thread(orderId) });
+      await queryClient.cancelQueries({
+        queryKey: queryKeys.chat.thread(orderId),
+      });
       const previous = queryClient.getQueryData(queryKeys.chat.thread(orderId));
 
       const optimisticMessage = {
         _id: `optimistic_${Date.now()}`,
         content,
-        sender: 'me', // Will be corrected on server response
+        sender: user?._id || "me",
+        senderRole: user?.role || "customer",
         createdAt: new Date().toISOString(),
         isOptimistic: true,
       };
@@ -62,14 +70,18 @@ export function useSendMessage(orderId) {
     },
 
     onError: (_, __, context) => {
-      // Revert on error
       if (context?.previous) {
-        queryClient.setQueryData(queryKeys.chat.thread(orderId), context.previous);
+        queryClient.setQueryData(
+          queryKeys.chat.thread(orderId),
+          context.previous,
+        );
       }
     },
 
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.chat.thread(orderId) });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.chat.thread(orderId),
+      });
       queryClient.invalidateQueries({ queryKey: queryKeys.chat.inbox() });
     },
   });
@@ -80,9 +92,10 @@ export function useSendMessage(orderId) {
  */
 export function useMarkThreadRead() {
   const queryClient = useQueryClient();
+
   return useMutation({
     mutationFn: markThreadRead,
-    onSuccess: () => {
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.chat.inbox() });
     },
   });

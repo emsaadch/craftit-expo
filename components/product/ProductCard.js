@@ -11,7 +11,8 @@ import { formatPrice } from "../../utils/formatPrice";
 
 /**
  * Product card for grids and carousels.
- * Shows product image, name, manufacturer, price, MOQ, wishlist heart.
+ * Fixed: consistent card height across all devices by using fixed info section
+ * height, reserved space for 2-line name, and constrained price/MOQ row.
  */
 export default function ProductCard({ product, style }) {
   const router = useRouter();
@@ -51,12 +52,16 @@ export default function ProductCard({ product, style }) {
           />
         ) : product.model3dUrl ? (
           <View style={styles.placeholder3D}>
-            <Ionicons name="cube-outline" size={48} color={colors.primary} />
-            <Text style={styles.placeholder3DText}>3D Model Available</Text>
+            <Ionicons name="cube-outline" size={40} color={colors.primary} />
+            <Text style={styles.placeholder3DText}>3D Model</Text>
           </View>
         ) : (
           <View style={styles.placeholder3D}>
-            <Ionicons name="image-outline" size={48} color={colors.textPlaceholder} />
+            <Ionicons
+              name="image-outline"
+              size={40}
+              color={colors.textPlaceholder}
+            />
           </View>
         )}
 
@@ -74,6 +79,7 @@ export default function ProductCard({ product, style }) {
             />
           </View>
         </TouchableOpacity>
+
         {/* Unverified badge */}
         {product.manufacturer?.verificationStatus === "unverified" && (
           <View style={styles.unverifiedBadge}>
@@ -82,22 +88,31 @@ export default function ProductCard({ product, style }) {
         )}
       </View>
 
-      {/* Info */}
+      {/* Info — fixed height so all cards are the same regardless of content */}
       <View style={styles.info}>
-        <Text style={styles.name} numberOfLines={2}>
-          {product.name}
-        </Text>
+        {/* Name: always reserves 2-line height so short names don't cause gaps */}
+        <View style={styles.nameContainer}>
+          <Text style={styles.name} numberOfLines={2}>
+            {product.name}
+          </Text>
+        </View>
 
+        {/* Manufacturer */}
         <TouchableOpacity onPress={handleManufacturerPress}>
           <Text style={styles.manufacturer} numberOfLines={1}>
             {product.manufacturer?.businessName || "Unknown Manufacturer"}
           </Text>
         </TouchableOpacity>
 
+        {/* Price + MOQ — flex-constrained so neither can overflow */}
         <View style={styles.priceRow}>
-          <Text style={styles.price}>{formatPrice(product.pricePerUnit)}</Text>
+          <Text style={styles.price} numberOfLines={1}>
+            {formatPrice(product.pricePerUnit)}
+          </Text>
           {product.minimumOrderQuantity ? (
-            <Text style={styles.moq}>MOQ: {product.minimumOrderQuantity}</Text>
+            <Text style={styles.moq} numberOfLines={1}>
+              MOQ: {product.minimumOrderQuantity}
+            </Text>
           ) : null}
         </View>
       </View>
@@ -118,7 +133,7 @@ const createStyles = (colors) =>
     },
     imageContainer: {
       position: "relative",
-      height: 150,
+      height: 140,
       backgroundColor: colors.backgroundAlt,
     },
     image: {
@@ -155,12 +170,17 @@ const createStyles = (colors) =>
     info: {
       padding: 10,
     },
+    // Fixed 2-line height container so 1-line names leave the same gap as 2-line names
+    nameContainer: {
+      height: 36, // fits exactly 2 lines at fontSize 13 * lineHeight 1.38
+      marginBottom: 4,
+      overflow: "hidden",
+    },
     name: {
       fontFamily: fonts.heading,
       fontSize: sizes.sm,
       color: colors.textPrimary,
-      marginBottom: 4,
-      lineHeight: sizes.sm * 1.4,
+      lineHeight: 18,
     },
     manufacturer: {
       fontFamily: fonts.body,
@@ -171,17 +191,21 @@ const createStyles = (colors) =>
     priceRow: {
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "space-between",
+      gap: 4,
     },
     price: {
       fontFamily: fonts.display,
       fontSize: sizes.sm,
       color: colors.textPrimary,
+      flex: 1,
+      flexShrink: 1,
     },
     moq: {
       fontFamily: fonts.body,
       fontSize: 10,
       color: colors.textSecondary,
+      flexShrink: 0,
+      flexGrow: 0,
     },
     placeholder3D: {
       flex: 1,
@@ -190,7 +214,7 @@ const createStyles = (colors) =>
       backgroundColor: colors.backgroundAlt,
     },
     placeholder3DText: {
-      marginTop: 8,
+      marginTop: 6,
       fontFamily: fonts.bodyMed,
       fontSize: sizes.xs,
       color: colors.primary,

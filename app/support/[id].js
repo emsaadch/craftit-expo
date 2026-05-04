@@ -5,10 +5,13 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
+  TouchableOpacity,
+  ActivityIndicator,
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { FlashList } from "@shopify/flash-list";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 import ScreenHeader from "../../components/common/ScreenHeader";
 import ChatInput from "../../components/chat/ChatInput";
 import LoadingOverlay from "../../components/common/LoadingOverlay";
@@ -19,7 +22,7 @@ import {
 } from "../../hooks/useSupport";
 import { useAuthStore } from "../../store/authStore";
 import { showToast } from "../../components/ui/Toast";
-import { fonts, sizes } from "../../constants/theme";
+import { fonts, sizes, radius } from "../../constants/theme";
 import { useTheme } from "../../hooks/useTheme";
 import { formatDateTime } from "../../utils/formatDate";
 
@@ -41,7 +44,7 @@ export default function SupportTicketScreen() {
   const scrollTimerRef = useRef(null);
   const user = useAuthStore((s) => s.user);
 
-  const { data: ticket, isLoading, refetch } = useSupportTicket(id);
+  const { data: ticket, isLoading } = useSupportTicket(id);
   const { mutate: reply, isPending: sending } = useReplySupportTicket(id);
 
   useEffect(() => {
@@ -49,7 +52,7 @@ export default function SupportTicketScreen() {
       clearTimeout(scrollTimerRef.current);
     }
     scrollTimerRef.current = setTimeout(() => {
-      listRef.current?.scrollToEnd?.({ animated: false });
+      listRef.current?.scrollToEnd?.({ animated: true });
     }, 120);
   }, [ticket?.messages?.length]);
 
@@ -61,10 +64,26 @@ export default function SupportTicketScreen() {
     };
   }, []);
 
+  // Retry sending a failed optimistic message
+  const handleRetry = useCallback(
+    (content) => {
+      reply(content, {
+        onError: () => showToast("Still unable to send. Try again.", "error"),
+      });
+    },
+    [reply],
+  );
+
   const renderMessage = useCallback(
     ({ item }) => {
       const isUser =
-        item.senderRole === "customer" || item.senderId === user?._id;
+        item.senderRole === "customer" ||
+        item.senderId === user?._id ||
+        item.senderId === user?.id;
+
+      const isSending = item.status === "sending";
+      const isError = item.status === "error";
+
       return (
         <View
           style={[
@@ -76,6 +95,9 @@ export default function SupportTicketScreen() {
             style={[
               styles.bubble,
               isUser ? styles.bubbleUser : styles.bubbleSupport,
+              // Slightly muted opacity for optimistic/sending messages
+              isSending && { opacity: 0.75 },
+              isError && styles.bubbleError,
             ]}
           >
             {!isUser && <Text style={styles.senderLabel}>Support</Text>}
@@ -87,12 +109,61 @@ export default function SupportTicketScreen() {
             >
               {item.content}
             </Text>
-            <Text style={styles.msgTime}>{formatDateTime(item.createdAt)}</Text>
+
+            {/* Timestamp + status indicator row */}
+            <View style={styles.msgFooter}>
+              <Text
+                style={[
+                  styles.msgTime,
+                  !isUser && { color: colors.textSecondary },
+                ]}
+              >
+                {formatDateTime(item.createdAt)}
+              </Text>
+
+              {/* Sending spinner */}
+              {isSending && (
+                <ActivityIndicator
+                  size={10}
+                  color={
+                    isUser ? "rgba(255,255,255,0.7)" : colors.textSecondary
+                  }
+                  style={{ marginLeft: 4 }}
+                />
+              )}
+
+              {/* Error icon + retry */}
+              {isError && (
+                <TouchableOpacity
+                  onPress={() => handleRetry(item.content)}
+                  style={styles.retryBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons
+                    name="refresh-circle"
+                    size={16}
+                    color={colors.error.text}
+                  />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* Retry label below bubble */}
+            {isError && (
+              <TouchableOpacity
+                onPress={() => handleRetry(item.content)}
+                style={styles.retryLabel}
+              >
+                <Text style={styles.retryLabelText}>
+                  Failed to send — tap to retry
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
       );
     },
-    [styles, user?._id],
+    [styles, user?._id, user?.id, colors, handleRetry],
   );
 
   if (isLoading) return <LoadingOverlay />;
@@ -103,20 +174,22 @@ export default function SupportTicketScreen() {
 
   const handleSend = (content) => {
     reply(content, {
-      onSuccess: () => refetch(),
-      onError: () => showToast("Failed to send reply.", "error"),
+      onError: () =>
+        showToast("Message failed. Tap the refresh icon to retry.", "error"),
     });
   };
+
+  // Display the ticket number if available, otherwise slice the _id
+  const displayId = ticket.ticketNumber
+    ? `#${ticket.ticketNumber}`
+    : `#${id?.slice(0, 8).toUpperCase()}`;
 
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <ScreenHeader
-        title={`Ticket #${id?.slice(0, 8).toUpperCase()}`}
-        showBack
-      />
+      <ScreenHeader title={`Ticket ${displayId}`} showBack />
 
       {/* Ticket meta */}
       <View style={styles.metaBar}>
@@ -186,6 +259,10 @@ const createStyles = (colors) =>
       borderColor: colors.border,
       borderBottomLeftRadius: 4,
     },
+    bubbleError: {
+      borderColor: colors.error.text,
+      borderWidth: 1,
+    },
     senderLabel: {
       fontFamily: fonts.bodyBold,
       fontSize: sizes.xs,
@@ -199,11 +276,22 @@ const createStyles = (colors) =>
     },
     msgTextUser: { color: "#fff" },
     msgTextSupport: { color: colors.textPrimary },
+    msgFooter: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginTop: 4,
+      alignSelf: "flex-end",
+    },
     msgTime: {
       fontFamily: fonts.body,
       fontSize: 10,
       color: "rgba(255,255,255,0.7)",
-      marginTop: 4,
-      alignSelf: "flex-end",
+    },
+    retryBtn: { marginLeft: 4 },
+    retryLabel: { marginTop: 4 },
+    retryLabelText: {
+      fontFamily: fonts.body,
+      fontSize: 10,
+      color: colors.error.text,
     },
   });

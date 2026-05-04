@@ -45,10 +45,15 @@ function normalizeChatMessage(message = {}) {
  */
 export async function getChatInbox() {
   const { data } = await api.get("/api/chat/inbox");
-  if (Array.isArray(data)) return data.map(normalizeInboxThread);
-  if (Array.isArray(data?.threads))
-    return data.threads.map(normalizeInboxThread);
-  return [];
+  const raw = Array.isArray(data)
+    ? data
+    : Array.isArray(data?.threads)
+      ? data.threads
+      : [];
+
+  return raw
+    .map(normalizeInboxThread)
+    .filter((t) => t.lastMessage?.content?.trim());
 }
 
 /**

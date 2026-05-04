@@ -20,26 +20,191 @@ import { useAuthStore } from "../../store/authStore";
 import { getDateGroupLabel } from "../../utils/formatDate";
 import { fonts, sizes } from "../../constants/theme";
 import { useTheme } from "../../hooks/useTheme";
+import { showToast } from "../../components/ui/Toast";
 
-// Navigation map per notification type
+/**
+ * Map a notification to a mobile route.
+ *
+ * Strategy (in order of priority):
+ * 1. Use relatedType + referenceId for a direct deep link.
+ * 2. Parse the `link` field (web path) and map to mobile equivalents.
+ * 3. Return a list-level fallback so we never navigate to a broken detail page.
+ * 4. Return null if there is genuinely nothing to navigate to.
+ */
 const getNavRoute = (notification) => {
-  const ref = notification.referenceId;
-  const map = {
-    order_placed: `/order/${ref}`,
-    order_accepted: `/order/${ref}`,
-    order_rejected: `/order/${ref}`,
-    order_shipped: `/order/${ref}`,
-    order_completed: `/order/${ref}`,
-    order_cancelled: `/order/${ref}`,
-    new_message: `/order/${ref}/chat`,
-    payment_received: `/order/${ref}`,
-    payment_refunded: `/order/${ref}`,
-    dispute_resolved: `/order/${ref}`,
-    group_buy_completed: `/order/${ref}`,
-    group_buy_cancelled: null,
+  const ref = notification.referenceId || notification.relatedId;
+  const type = notification.type;
+  const relatedType = notification.relatedType;
+  const link = notification.link || "";
+
+  // ── 1. Direct deep-link using relatedType + referenceId ─────────────────
+  if (ref) {
+    // Order-related — check ObjectId validity FIRST for a direct deep-link,
+    // fall back to the list page only when ref is missing or invalid
+    if (
+      relatedType === "order" ||
+      [
+        "order_placed",
+        "order_accepted",
+        "order_rejected",
+        "order_in_production",
+        "order_shipped",
+        "order_completed",
+        "order_cancelled",
+        "payment_received",
+        "payment_refunded",
+        "dispute_opened",
+        "dispute_resolved",
+      ].includes(type)
+    ) {
+      if (/^[a-fA-F0-9]{24}$/.test(String(ref))) return `/order/${ref}`;
+      return `/(tabs)/orders`;
+    }
+
+    // New message → order chat
+    if (type === "new_message" && /^[a-fA-F0-9]{24}$/.test(String(ref))) {
+      return `/order/${ref}/chat`;
+    }
+
+    // RFQ / bid
+    if (
+      relatedType === "rfq" ||
+      ["rfq_created", "rfq_closed", "rfq_expired"].includes(type)
+    ) {
+      if (/^[a-fA-F0-9]{24}$/.test(String(ref))) return `/rfq/${ref}`;
+      return `/(tabs)/orders`; // RFQ tab — handled by segment state in orders screen
+    }
+
+    if (
+      relatedType === "bid" ||
+      ["bid_received", "bid_accepted", "bid_rejected", "bid_updated"].includes(
+        type,
+      )
+    ) {
+      if (/^[a-fA-F0-9]{24}$/.test(String(ref))) return `/rfq/bid/${ref}`;
+      return `/(tabs)/orders`;
+    }
+
+    // Group buy
+    if (
+      relatedType === "group_buy" ||
+      [
+        "group_buy_joined",
+        "group_buy_tier_reached",
+        "group_buy_completed",
+        "group_buy_cancelled",
+      ].includes(type)
+    ) {
+      if (/^[a-fA-F0-9]{24}$/.test(String(ref))) return `/group-buy/${ref}`;
+      return `/(tabs)/orders`;
+    }
+
+    // Support ticket
+    if (
+      relatedType === "support_ticket" ||
+      [
+        "support_ticket_created",
+        "support_ticket_replied",
+        "support_ticket_updated",
+      ].includes(type)
+    ) {
+      if (/^[a-fA-F0-9]{24}$/.test(String(ref))) return `/support/${ref}`;
+      return `/support`;
+    }
+  }
+
+  // ── 2. Parse `link` web path and map to mobile ───────────────────────────
+  if (link) {
+    // Extract the last path segment as a potential ID
+    const segments = link.replace(/^\//, "").split("/");
+
+    if (link.includes("/orders") || link.includes("/order")) {
+      // Try to extract order ID from the link path
+      const possibleId = segments.find((s) => /^[a-fA-F0-9]{24}$/.test(s));
+      return possibleId ? `/order/${possibleId}` : `/(tabs)/orders`;
+    }
+    if (link.includes("/rfq")) {
+      const possibleId = segments.find((s) => /^[a-fA-F0-9]{24}$/.test(s));
+      return possibleId ? `/rfq/${possibleId}` : `/(tabs)/orders`;
+    }
+    if (link.includes("/group-buy") || link.includes("/group_buy")) {
+      const possibleId = segments.find((s) => /^[a-fA-F0-9]{24}$/.test(s));
+      return possibleId ? `/group-buy/${possibleId}` : `/(tabs)/orders`;
+    }
+    if (link.includes("/support")) {
+      const possibleId = segments.find((s) => /^[a-fA-F0-9]{24}$/.test(s));
+      return possibleId ? `/support/${possibleId}` : `/support`;
+    }
+    if (link.includes("/message") || link.includes("/chat")) {
+      return `/(tabs)/messages`;
+    }
+    if (link.includes("/notification")) {
+      return `/(tabs)/notifications`;
+    }
+  }
+
+  // ── 3. Type-level list fallbacks (no ref, no parseable link) ────────────
+  const listFallback = {
+    order_placed: `/(tabs)/orders`,
+    order_accepted: `/(tabs)/orders`,
+    order_rejected: `/(tabs)/orders`,
+    order_in_production: `/(tabs)/orders`,
+    order_shipped: `/(tabs)/orders`,
+    order_completed: `/(tabs)/orders`,
+    order_cancelled: `/(tabs)/orders`,
+    new_message: `/(tabs)/messages`,
+    payment_received: `/(tabs)/orders`,
+    payment_refunded: `/(tabs)/orders`,
+    dispute_opened: `/(tabs)/orders`,
+    dispute_resolved: `/(tabs)/orders`,
+    bid_received: `/(tabs)/orders`,
+    bid_accepted: `/(tabs)/orders`,
+    bid_rejected: `/(tabs)/orders`,
+    bid_updated: `/(tabs)/orders`,
+    rfq_created: `/(tabs)/orders`,
+    rfq_closed: `/(tabs)/orders`,
+    rfq_expired: `/(tabs)/orders`,
+    group_buy_joined: `/(tabs)/orders`,
+    group_buy_tier_reached: `/(tabs)/orders`,
+    group_buy_completed: `/(tabs)/orders`,
+    group_buy_cancelled: `/(tabs)/orders`,
+    support_ticket_created: `/support`,
+    support_ticket_replied: `/support`,
+    support_ticket_updated: `/support`,
   };
-  return map[notification.type] ?? null;
+
+  return listFallback[type] ?? null;
 };
+
+// Order-type notifications that navigate to order detail (when valid ref present)
+const ORDER_DETAIL_TYPES = new Set([
+  "order_placed",
+  "order_accepted",
+  "order_rejected",
+  "order_in_production",
+  "order_shipped",
+  "order_completed",
+  "order_cancelled",
+  "payment_received",
+  "payment_refunded",
+  "dispute_opened",
+  "dispute_resolved",
+]);
+
+/**
+ * Re-compute the route with correct deep-link for order types when ref is valid.
+ */
+function getDeepNavRoute(notification) {
+  const ref = notification.referenceId || notification.relatedId;
+  const type = notification.type;
+
+  if (ref && /^[a-fA-F0-9]{24}$/.test(String(ref))) {
+    if (ORDER_DETAIL_TYPES.has(type)) return `/order/${ref}`;
+    if (type === "new_message") return `/order/${ref}/chat`;
+  }
+
+  return getNavRoute(notification);
+}
 
 function groupNotificationsByDate(notifications) {
   const groups = {};
@@ -51,23 +216,27 @@ function groupNotificationsByDate(notifications) {
   return Object.entries(groups).map(([title, data]) => ({ title, data }));
 }
 
+const STALE_MS = 60 * 1000;
+
 export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const styles = React.useMemo(() => createStyles(colors), [colors]);
   const router = useRouter();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const { data, isLoading, refetch } = useNotifications();
+
+  const { data, isLoading, refetch, dataUpdatedAt } = useNotifications();
   const { mutate: markRead } = useMarkNotificationRead();
   const { mutate: markAllRead } = useMarkAllNotificationsRead();
 
-  // Re-fetch on focus to keep badge count accurate
   useFocusEffect(
     useCallback(() => {
-      if (isAuthenticated) {
+      if (!isAuthenticated) return;
+      const ageMs = Date.now() - (dataUpdatedAt || 0);
+      if (ageMs > STALE_MS) {
         refetch();
       }
-    }, [isAuthenticated, refetch]),
+    }, [isAuthenticated, refetch, dataUpdatedAt]),
   );
 
   const notifications = data?.notifications || [];
@@ -75,9 +244,12 @@ export default function NotificationsScreen() {
 
   const handlePress = (notification) => {
     if (!notification.read) markRead(notification._id);
-    const route = getNavRoute(notification);
+
+    const route = getDeepNavRoute(notification);
     if (route) {
       router.push(route);
+    } else {
+      showToast("No linked page available for this notification.", "info");
     }
   };
 
@@ -93,7 +265,7 @@ export default function NotificationsScreen() {
         )}
       </View>
 
-      {isLoading ? (
+      {isLoading && !data ? (
         <View style={{ paddingTop: 8 }}>
           {[...Array(6)].map((_, i) => (
             <Skeleton

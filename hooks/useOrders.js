@@ -5,12 +5,14 @@ import { queryKeys } from "../constants/queryKeys";
 
 /**
  * Orders list for authenticated customer.
+ * StaleTime is 10 min — users check the app occasionally rather than
+ * continuously. The useFocusEffect guard in orders.js is kept in sync.
  */
 export function useOrders() {
   return useQuery({
     queryKey: queryKeys.orders.all,
     queryFn: getOrders,
-    staleTime: 1 * 60 * 1000,
+    staleTime: 10 * 60 * 1000, // 10 minutes
   });
 }
 

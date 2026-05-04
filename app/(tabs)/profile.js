@@ -1,4 +1,10 @@
-import React, { useState, useRef, useMemo } from "react";
+import React, {
+  useState,
+  useRef,
+  useMemo,
+  useEffect,
+  useCallback,
+} from "react";
 import {
   View,
   Text,
@@ -7,6 +13,7 @@ import {
   StyleSheet,
   Alert,
   Linking,
+  BackHandler,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -43,6 +50,31 @@ const pwSchema = z
     message: "Passwords do not match",
     path: ["confirmNewPassword"],
   });
+
+// Validate international phone number format (E.164 standard)
+// Accepts: +[country code][10-15 digits]
+const INTERNATIONAL_PHONE_REGEX = /^\+\d{10,15}$/;
+
+function validatePhoneNumber(phone) {
+  if (!phone) return true; // phone is optional
+  return INTERNATIONAL_PHONE_REGEX.test(phone);
+}
+
+function formatPhoneInput(text) {
+  // Remove all non-digit characters except +
+  let cleaned = text.replace(/[^\d+]/g, "");
+
+  // Ensure it starts with +
+  if (!cleaned.startsWith("+")) {
+    cleaned = "+" + cleaned;
+  }
+
+  // Limit to +[up to 15 digits]
+  const plusSign = cleaned[0];
+  const digitsOnly = cleaned.slice(1).replace(/\D/g, "").slice(0, 15);
+
+  return plusSign + digitsOnly;
+}
 
 function MenuItem({ icon, label, onPress, destructive }) {
   const { colors } = useTheme();
@@ -95,22 +127,44 @@ export default function ProfileScreen() {
   const snapPoints = useMemo(() => ["50%", "75%"], []);
   const smallSnapPoints = useMemo(() => ["42%", "60%"], []);
   const [savingProfile, setSavingProfile] = useState(false);
-  const [profileForm, setProfileForm] = useState({
-    name: user?.name || "",
-    phone: user?.phone || "",
-    city: user?.city || "",
-    country: user?.country || "",
-    address: user?.address || "",
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  // Track which sheet is currently open for back button handling
+  const activeSheetRef = useRef(null); // 'profile' | 'pw' | 'webOnly' | null
+
+  // Android hardware back button — closes active sheet instead of navigating away
+  useEffect(() => {
+    const onBack = () => {
+      if (activeSheetRef.current === "profile") {
+        profileSheetRef.current?.close();
+        return true; // consume event
+      }
+      if (activeSheetRef.current === "pw") {
+        pwSheetRef.current?.close();
+        return true;
+      }
+      if (activeSheetRef.current === "webOnly") {
+        webOnlySheetRef.current?.close();
+        return true;
+      }
+      return false; // let default back navigation happen
+    };
+
+    const sub = BackHandler.addEventListener("hardwareBackPress", onBack);
+    return () => sub.remove();
+  }, []);
+
+  // FIX: Only read name and phone — the server's PATCH route for customers
+  // only persists these two fields. City/country are shown as read-only info.
+  const buildFormFromUser = (u) => ({
+    name: u?.name || "",
+    phone: u?.phone || "",
   });
 
-  React.useEffect(() => {
-    setProfileForm({
-      name: user?.name || "",
-      phone: user?.phone || "",
-      city: user?.city || "",
-      country: user?.country || "",
-      address: user?.address || "",
-    });
+  const [profileForm, setProfileForm] = useState(() => buildFormFromUser(user));
+
+  useEffect(() => {
+    setProfileForm(buildFormFromUser(user));
   }, [user]);
 
   const {
@@ -127,6 +181,8 @@ export default function ProfileScreen() {
     },
   });
 
+  const avatarUri = user?.profilePicture || user?.profileImage;
+
   const handlePickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
@@ -139,13 +195,23 @@ export default function ProfileScreen() {
     setUploading(true);
     try {
       const asset = result.assets[0];
-      const { url } = await uploadFile({
-        uri: asset.uri,
-        name: "profile.jpg",
-        type: "image/jpeg",
+      // FIXED: pass 'image' as fileType so server's FILE_TYPES resolves correctly
+      const { url } = await uploadFile(
+        { uri: asset.uri, name: "profile.jpg", type: "image/jpeg" },
+        "image",
+      );
+
+      // FIXED: read userId freshly from store to avoid stale closure undefined
+      const currentUserId =
+        useAuthStore.getState().user?._id || useAuthStore.getState().user?.id;
+
+      // profilePicture is now in baseAllowed on server (after api/users/[id]/route.js fix)
+      await updateUserProfile(currentUserId, { profilePicture: url });
+      setUser({
+        ...useAuthStore.getState().user,
+        profilePicture: url,
+        profileImage: url,
       });
-      await updateUserProfile(user._id, { profileImage: url });
-      setUser({ ...user, profileImage: url });
       showToast("Profile photo updated!", "success");
     } catch {
       showToast("Failed to upload photo.", "error");
@@ -155,6 +221,7 @@ export default function ProfileScreen() {
   };
 
   const handleChangePassword = async ({ currentPassword, newPassword }) => {
+    setChangingPassword(true);
     try {
       await changePassword(currentPassword, newPassword);
       pwSheetRef.current?.close();
@@ -163,6 +230,8 @@ export default function ProfileScreen() {
     } catch (err) {
       const msg = err.response?.data?.error || "Failed to change password.";
       showToast(msg, "error");
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -173,17 +242,25 @@ export default function ProfileScreen() {
         text: "Log Out",
         style: "destructive",
         onPress: async () => {
-          try {
-            const { refreshToken } = useAuthStore.getState();
-            if (refreshToken) await logoutApi(refreshToken);
-            const currentUser = useAuthStore.getState().user;
-            const currentUserId = currentUser?._id || currentUser?.id;
-            if (currentUserId) {
-              await unregisterPushToken(currentUserId);
-            }
-          } catch {}
+          // FIXED: Navigate and clear local state IMMEDIATELY (optimistic logout).
+          // API calls happen in the background — user doesn't wait.
+          const { refreshToken, user: currentUser } = useAuthStore.getState();
+          const currentUserId = currentUser?._id || currentUser?.id;
+
+          // Unregister push token BEFORE logout() clears the auth token,
+          // so the PATCH /api/users/:id call is still authenticated (no 401 log).
+          if (currentUserId) {
+            unregisterPushToken(currentUserId).catch(() => {});
+          }
+
+          // Clear local state and navigate instantly
           await logout();
           router.replace("/(auth)/login");
+
+          // Fire server logout in background (non-blocking)
+          if (refreshToken) {
+            logoutApi(refreshToken).catch(() => {});
+          }
         },
       },
     ]);
@@ -194,10 +271,9 @@ export default function ProfileScreen() {
   };
 
   const openWebsite = async () => {
-    const webBaseUrl = (process.env.EXPO_PUBLIC_API_URL || "").replace(
-      /\/api\/?$/,
-      "",
-    );
+    const webBaseUrl =
+      process.env.EXPO_PUBLIC_WEB_URL ||
+      (process.env.EXPO_PUBLIC_API_URL || "").replace(/\/api\/?$/, "");
 
     if (webBaseUrl) {
       try {
@@ -217,18 +293,44 @@ export default function ProfileScreen() {
       return;
     }
 
+    // Validate phone number format if provided
+    if (profileForm.phone && !validatePhoneNumber(profileForm.phone)) {
+      showToast(
+        "Phone number must be in format: +923XXXXXXXXX (Pakistan numbers only)",
+        "error",
+      );
+      return;
+    }
+
     setSavingProfile(true);
     try {
+      // FIXED: Read userId freshly at call time — never from a stale closure.
+      // This prevents PATCH /api/users/undefined 403 errors.
+      const currentUserId =
+        useAuthStore.getState().user?._id || useAuthStore.getState().user?.id;
+
+      if (!currentUserId) {
+        showToast("Session error. Please log in again.", "error");
+        return;
+      }
+
+      // FIXED: Only send fields the server actually accepts for customers:
+      // "name" and "phone" (per baseAllowed in api/users/[id]/route.js).
+      // Location fields are read-only on mobile — users edit them on the website.
       const payload = {
         name: profileForm.name.trim(),
         phone: profileForm.phone?.trim() || "",
-        city: profileForm.city?.trim() || "",
-        country: profileForm.country?.trim() || "",
-        address: profileForm.address?.trim() || "",
       };
 
-      await updateUserProfile(user._id, payload);
-      setUser({ ...user, ...payload });
+      await updateUserProfile(currentUserId, payload);
+
+      // Merge into local user state
+      setUser({
+        ...useAuthStore.getState().user,
+        name: payload.name,
+        phone: payload.phone,
+      });
+
       profileSheetRef.current?.close();
       showToast("Profile updated.", "success");
     } catch {
@@ -247,13 +349,22 @@ export default function ProfileScreen() {
         {/* Profile header */}
         <View style={styles.profileHeader}>
           <TouchableOpacity onPress={handlePickImage} disabled={uploading}>
-            <Avatar uri={user?.profileImage} name={user?.name} size="xl" />
+            <Avatar uri={avatarUri} name={user?.name} size="xl" />
             <View style={styles.editPhotoBtn}>
               <Ionicons name="camera" size={14} color="#fff" />
             </View>
           </TouchableOpacity>
           <Text style={styles.userName}>{user?.name || "User"}</Text>
           <Text style={styles.userEmail}>{user?.email}</Text>
+
+          {/* Read-only location info */}
+          {(user?.location?.city || user?.location?.country) && (
+            <Text style={styles.userLocation}>
+              {[user?.location?.city, user?.location?.country]
+                .filter(Boolean)
+                .join(", ")}
+            </Text>
+          )}
         </View>
 
         {/* Menu */}
@@ -261,7 +372,10 @@ export default function ProfileScreen() {
           <MenuItem
             icon="create-outline"
             label="Edit Profile Info"
-            onPress={() => profileSheetRef.current?.expand()}
+            onPress={() => {
+              setProfileForm(buildFormFromUser(user));
+              profileSheetRef.current?.expand();
+            }}
           />
           <Divider style={{ marginVertical: 0 }} />
           <MenuItem
@@ -301,7 +415,7 @@ export default function ProfileScreen() {
         <Text style={styles.appVersion}>CraftIt Mobile v1.0.0</Text>
       </ScrollView>
 
-      {/* Change password bottom sheet */}
+      {/* Edit Profile bottom sheet */}
       <BottomSheet
         ref={profileSheetRef}
         index={-1}
@@ -309,9 +423,13 @@ export default function ProfileScreen() {
         enablePanDownToClose
         backgroundStyle={styles.sheetBackground}
         handleIndicatorStyle={styles.sheetHandleIndicator}
+        onChange={(index) => {
+          activeSheetRef.current = index >= 0 ? "profile" : null;
+        }}
       >
         <BottomSheetView style={styles.sheetContent}>
           <Text style={styles.sheetTitle}>Edit Profile Info</Text>
+
           <Input
             label="Name"
             value={profileForm.name}
@@ -324,40 +442,28 @@ export default function ProfileScreen() {
           <Input
             label="Phone"
             value={profileForm.phone}
-            onChangeText={(text) =>
-              setProfileForm((prev) => ({ ...prev, phone: text }))
-            }
+            onChangeText={(text) => {
+              const formatted = formatPhoneInput(text);
+              setProfileForm((prev) => ({ ...prev, phone: formatted }));
+            }}
             iconName="call-outline"
             keyboardType="phone-pad"
+            placeholder="+923XXXXXXXXX"
             dark={isDark}
           />
-          <Input
-            label="City"
-            value={profileForm.city}
-            onChangeText={(text) =>
-              setProfileForm((prev) => ({ ...prev, city: text }))
-            }
-            iconName="location-outline"
-            dark={isDark}
-          />
-          <Input
-            label="Country"
-            value={profileForm.country}
-            onChangeText={(text) =>
-              setProfileForm((prev) => ({ ...prev, country: text }))
-            }
-            iconName="flag-outline"
-            dark={isDark}
-          />
-          <Input
-            label="Saved Address"
-            value={profileForm.address}
-            onChangeText={(text) =>
-              setProfileForm((prev) => ({ ...prev, address: text }))
-            }
-            iconName="home-outline"
-            dark={isDark}
-          />
+
+          {/* Read-only location note */}
+          <View style={styles.readOnlyNote}>
+            <Ionicons
+              name="information-circle-outline"
+              size={14}
+              color={colors.textSecondary}
+            />
+            <Text style={styles.readOnlyNoteText}>
+              Other profile information can be updated on the CraftIt website.
+            </Text>
+          </View>
+
           <PrimaryButton
             title="Save Profile"
             onPress={handleSaveProfile}
@@ -366,6 +472,7 @@ export default function ProfileScreen() {
         </BottomSheetView>
       </BottomSheet>
 
+      {/* Change Password bottom sheet */}
       <BottomSheet
         ref={pwSheetRef}
         index={-1}
@@ -373,6 +480,9 @@ export default function ProfileScreen() {
         enablePanDownToClose
         backgroundStyle={styles.sheetBackground}
         handleIndicatorStyle={styles.sheetHandleIndicator}
+        onChange={(index) => {
+          activeSheetRef.current = index >= 0 ? "pw" : null;
+        }}
       >
         <BottomSheetView style={styles.sheetContent}>
           <Text style={styles.sheetTitle}>Change Password</Text>
@@ -424,13 +534,17 @@ export default function ProfileScreen() {
               />
             )}
           />
+          {/* FIXED: loading state + disabled while API call is in flight */}
           <PrimaryButton
-            title="Update Password"
+            title={changingPassword ? "Updating Password…" : "Update Password"}
             onPress={handleSubmit(handleChangePassword)}
+            loading={changingPassword}
+            disabled={changingPassword}
           />
         </BottomSheetView>
       </BottomSheet>
 
+      {/* Web-only features bottom sheet */}
       <BottomSheet
         ref={webOnlySheetRef}
         index={-1}
@@ -438,6 +552,9 @@ export default function ProfileScreen() {
         enablePanDownToClose
         backgroundStyle={styles.sheetBackground}
         handleIndicatorStyle={styles.sheetHandleIndicator}
+        onChange={(index) => {
+          activeSheetRef.current = index >= 0 ? "webOnly" : null;
+        }}
       >
         <BottomSheetView style={styles.sheetContent}>
           <Text style={styles.sheetTitle}>Continue on Website</Text>
@@ -501,6 +618,12 @@ const createStyles = (colors) =>
       fontSize: sizes.base,
       color: colors.textSecondary,
       marginTop: 4,
+    },
+    userLocation: {
+      fontFamily: fonts.body,
+      fontSize: sizes.sm,
+      color: colors.textPlaceholder,
+      marginTop: 2,
     },
     menuCard: {
       backgroundColor: colors.surface,
@@ -574,5 +697,21 @@ const createStyles = (colors) =>
       fontSize: sizes.base,
       color: colors.textSecondary,
       lineHeight: sizes.base * 1.45,
+    },
+    readOnlyNote: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 6,
+      backgroundColor: colors.backgroundAlt,
+      borderRadius: radius.sm,
+      padding: 10,
+      marginBottom: 16,
+    },
+    readOnlyNoteText: {
+      flex: 1,
+      fontFamily: fonts.body,
+      fontSize: sizes.xs,
+      color: colors.textSecondary,
+      lineHeight: sizes.xs * 1.5,
     },
   });

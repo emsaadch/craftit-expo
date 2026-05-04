@@ -6,6 +6,8 @@ import {
   FlatList,
   TouchableOpacity,
   TextInput,
+  Platform,
+  KeyboardAvoidingView,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -49,7 +51,11 @@ export default function SearchScreen() {
   }, [categories, selectedCategory]);
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
+    <KeyboardAvoidingView
+      style={[styles.screen, { paddingTop: insets.top }]}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={0}
+    >
       {/* Search input */}
       <View style={styles.searchHeader}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
@@ -88,79 +94,85 @@ export default function SearchScreen() {
         </View>
       </View>
 
-      {/* Category filter */}
-      <FlatList
-        data={categories}
-        horizontal
-        keyExtractor={(c) => c}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingHorizontal: 16,
-          gap: 8,
-          paddingBottom: 10,
-        }}
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            style={[
-              styles.chip,
-              selectedCategory === item && styles.chipActive,
-            ]}
-            onPress={() =>
-              setSelectedCategory(selectedCategory === item ? "" : item)
-            }
-          >
-            <Text
-              style={[
-                styles.chipText,
-                selectedCategory === item && styles.chipTextActive,
-              ]}
-            >
-              {item}
-            </Text>
-          </TouchableOpacity>
-        )}
-      />
-
-      {/* Results */}
-      {isLoading ? (
-        <View style={styles.skeletonGrid}>
-          {[...Array(4)].map((_, i) => (
-            <Skeleton
-              key={i}
-              height={200}
-              borderRadius={12}
-              style={{ flex: 1, margin: 8 }}
-            />
-          ))}
-        </View>
-      ) : (
+      {/* Category filter — fixed height so it never collapses when keyboard opens */}
+      <View style={styles.categoriesWrapper}>
         <FlatList
-          data={products}
-          numColumns={2}
-          keyExtractor={(item) => item._id}
-          renderItem={({ item }) => <ProductCard product={item} />}
-          onEndReached={() => hasNextPage && fetchNextPage()}
-          onEndReachedThreshold={0.3}
-          contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 20 }}
-          showsVerticalScrollIndicator={false}
-          ListEmptyComponent={
-            submittedQuery || selectedCategory ? (
-              <EmptyState
-                icon="search-outline"
-                title="No results"
-                subtitle={`No products found for "${submittedQuery || selectedCategory}"`}
-              />
-            ) : (
-              <EmptyState
-                icon="search-outline"
-                title="Search CraftIt"
-                subtitle="Find products by name, category, or keyword"
-              />
-            )
-          }
+          data={categories}
+          horizontal
+          keyExtractor={(c) => c}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingHorizontal: 16,
+            gap: 8,
+            paddingBottom: 10,
+          }}
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={[
+                styles.chip,
+                selectedCategory === item && styles.chipActive,
+              ]}
+              onPress={() =>
+                setSelectedCategory(selectedCategory === item ? "" : item)
+              }
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  selectedCategory === item && styles.chipTextActive,
+                ]}
+              >
+                {item}
+              </Text>
+            </TouchableOpacity>
+          )}
         />
-      )}
-    </View>
+      </View>
+
+      {/* Results — flex:1 so it fills the remaining space */}
+      <View style={styles.resultsContainer}>
+        {isLoading ? (
+          <View style={styles.skeletonGrid}>
+            {[...Array(4)].map((_, i) => (
+              <Skeleton
+                key={i}
+                height={200}
+                borderRadius={12}
+                style={{ flex: 1, margin: 8 }}
+              />
+            ))}
+          </View>
+        ) : (
+          <FlatList
+            data={products}
+            numColumns={2}
+            keyExtractor={(item) => item._id}
+            renderItem={({ item }) => <ProductCard product={item} />}
+            onEndReached={() => hasNextPage && fetchNextPage()}
+            onEndReachedThreshold={0.3}
+            contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 20 }}
+            showsVerticalScrollIndicator={false}
+            // Ensures tapping category chips while keyboard is open works
+            keyboardShouldPersistTaps="handled"
+            ListEmptyComponent={
+              submittedQuery || selectedCategory ? (
+                <EmptyState
+                  icon="search-outline"
+                  title="No results"
+                  subtitle={`No products found for "${submittedQuery || selectedCategory}"`}
+                />
+              ) : (
+                <EmptyState
+                  icon="search-outline"
+                  title="Search CraftIt"
+                  subtitle="Find products by name, category, or keyword"
+                />
+              )
+            }
+          />
+        )}
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -193,6 +205,11 @@ const createStyles = (colors) =>
       fontSize: sizes.base,
       color: colors.textPrimary,
     },
+    // Fixed-height wrapper — category row never collapses when keyboard appears
+    categoriesWrapper: {
+      height: 44,
+      flexShrink: 0,
+    },
     chip: {
       paddingHorizontal: 14,
       paddingVertical: 7,
@@ -211,5 +228,9 @@ const createStyles = (colors) =>
       color: colors.textSecondary,
     },
     chipTextActive: { color: "#ffffff" },
+    // Takes all remaining space below categories
+    resultsContainer: {
+      flex: 1,
+    },
     skeletonGrid: { flexDirection: "row", flexWrap: "wrap", padding: 8 },
   });

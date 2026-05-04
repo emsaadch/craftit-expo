@@ -43,6 +43,10 @@ export default function OrderDetailScreen() {
   const imageUri = order.product?.images?.[0] || order.product?.imageUrl;
   const isShipped = ["shipped", "completed"].includes(order.status);
 
+  // The human-readable order number (ORD-xxxxx), falling back to the id slice
+  const displayOrderNumber =
+    order.orderNumber || `${(order._id || id)?.slice(0, 8).toUpperCase()}`;
+
   const openWebsiteForReview = async () => {
     const webBaseUrl = (process.env.EXPO_PUBLIC_API_URL || "").replace(
       /\/api\/?$/,
@@ -59,12 +63,20 @@ export default function OrderDetailScreen() {
     }
   };
 
+  const handleViewProduct = () => {
+    const productId = order.product?._id || order.product?.id;
+    if (!productId) return;
+    router.push(`/product/${productId}`);
+  };
+
+  const hasViewableProduct =
+    order.orderType === "product" ||
+    order.orderType === "group_buy" ||
+    (!order.orderType && !!(order.product?._id || order.product?.id));
+
   return (
     <View style={styles.screen}>
-      <ScreenHeader
-        title={`Order #${id?.slice(0, 8).toUpperCase()}`}
-        showBack
-      />
+      <ScreenHeader title={`Order #${displayOrderNumber}`} showBack />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -136,8 +148,13 @@ export default function OrderDetailScreen() {
         )}
 
         <View style={styles.content}>
-          {/* Product summary */}
-          <View style={[styles.card, shadow.sm]}>
+          {/* Product summary — tappable if product page exists */}
+          <TouchableOpacity
+            style={[styles.card, shadow.sm]}
+            onPress={hasViewableProduct ? handleViewProduct : undefined}
+            activeOpacity={hasViewableProduct ? 0.7 : 1}
+            disabled={!hasViewableProduct}
+          >
             <View style={styles.productRow}>
               <Image
                 source={imageUri ? { uri: imageUri } : null}
@@ -151,8 +168,19 @@ export default function OrderDetailScreen() {
                 <Text style={styles.productQty}>Qty: {order.quantity}</Text>
                 <Text style={styles.productPrice}>{fp(order.totalAmount)}</Text>
               </View>
+              {hasViewableProduct && (
+                <Ionicons
+                  name="chevron-forward"
+                  size={18}
+                  color={colors.textSecondary}
+                  style={{ alignSelf: "center", marginLeft: 4 }}
+                />
+              )}
             </View>
-          </View>
+            {hasViewableProduct && (
+              <Text style={styles.viewProductLink}>View Product →</Text>
+            )}
+          </TouchableOpacity>
 
           {/* Manufacturer card */}
           {order.manufacturer && (
@@ -302,7 +330,7 @@ const createStyles = (colors) =>
       color: colors.textPrimary,
       marginBottom: 10,
     },
-    productRow: { flexDirection: "row", gap: 12 },
+    productRow: { flexDirection: "row", gap: 12, alignItems: "center" },
     productThumb: {
       width: 64,
       height: 64,
@@ -325,6 +353,13 @@ const createStyles = (colors) =>
       fontFamily: fonts.display,
       fontSize: sizes.lg,
       color: colors.primary,
+    },
+    viewProductLink: {
+      fontFamily: fonts.bodyMed,
+      fontSize: sizes.sm,
+      color: colors.primary,
+      marginTop: 10,
+      textAlign: "right",
     },
     mfRow: { flexDirection: "row", alignItems: "center" },
     mfName: {

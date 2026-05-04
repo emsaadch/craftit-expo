@@ -7,19 +7,32 @@ import { formatAbsolute } from "../../utils/formatDate";
 
 /**
  * Vertical milestone timeline for order detail.
- * Each milestone: title, description, status (pending/completed), date.
+ * Only renders if at least one milestone has a title/name.
+ * Shows "Completed: <date>", "Target: <date>", or "Pending" clearly.
  */
 export default function MilestoneTimeline({ milestones = [] }) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  if (!milestones.length) return null;
+  // Only render if there's at least one milestone with a title/name
+  const validMilestones = milestones.filter((m) => m?.name);
+  if (!validMilestones.length) return null;
 
   return (
     <View style={styles.container}>
-      {milestones.map((milestone, index) => {
+      {validMilestones.map((milestone, index) => {
         const isCompleted = milestone.status === "completed";
-        const isLast = index === milestones.length - 1;
+        const isLast = index === validMilestones.length - 1;
+
+        // Build a clear date label
+        let dateLabel = null;
+        if (isCompleted && milestone.completedAt) {
+          dateLabel = `Completed: ${formatAbsolute(milestone.completedAt)}`;
+        } else if (!isCompleted && milestone.dueDate) {
+          dateLabel = `Target: ${formatAbsolute(milestone.dueDate)}`;
+        } else if (!isCompleted) {
+          dateLabel = "Pending";
+        }
 
         return (
           <View key={milestone._id || index} style={styles.item}>
@@ -41,16 +54,19 @@ export default function MilestoneTimeline({ milestones = [] }) {
             </View>
 
             {/* Content */}
-            <View style={[styles.content, !isLast && styles.contentWithBorder]}>
-              <Text style={styles.title}>{milestone.title}</Text>
+            <View style={[styles.content, !isLast && styles.contentSpaced]}>
+              <Text style={styles.title}>{milestone.name}</Text>
               {milestone.description ? (
                 <Text style={styles.description}>{milestone.description}</Text>
               ) : null}
-              {milestone.completedAt || milestone.targetDate ? (
-                <Text style={styles.date}>
-                  {formatAbsolute(
-                    milestone.completedAt || milestone.targetDate,
-                  )}
+              {dateLabel ? (
+                <Text
+                  style={[
+                    styles.date,
+                    dateLabel === "Pending" && styles.datePending,
+                  ]}
+                >
+                  {dateLabel}
                 </Text>
               ) : null}
             </View>
@@ -105,9 +121,10 @@ const createStyles = (colors) =>
     content: {
       flex: 1,
       paddingLeft: 12,
+    },
+    contentSpaced: {
       paddingBottom: 20,
     },
-    contentWithBorder: {},
     title: {
       fontFamily: fonts.bodyMed,
       fontSize: sizes.base,
@@ -124,5 +141,9 @@ const createStyles = (colors) =>
       fontFamily: fonts.body,
       fontSize: sizes.xs,
       color: colors.textSecondary,
+    },
+    datePending: {
+      color: colors.textPlaceholder,
+      fontStyle: "italic",
     },
   });

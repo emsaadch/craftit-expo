@@ -35,7 +35,7 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
-      staleTime: 1 * 60 * 1000,
+      staleTime: 10 * 60 * 1000, // 10 minutes — users check occasionally
     },
   },
 });
@@ -46,10 +46,13 @@ const queryClient = new QueryClient({
 function AuthGuard() {
   const router = useRouter();
   const segments = useSegments();
-  const { isAuthenticated, isHydrated } = useAuthStore();
+  const { isAuthenticated, isHydrated, isVerifying } = useAuthStore();
 
   useEffect(() => {
     if (!isHydrated) return;
+    // Don't redirect while we're still verifying an existing session —
+    // the login screen will handle showing just the logo during this time.
+    if (isVerifying) return;
 
     const inAuthGroup = segments[0] === "(auth)";
 
@@ -58,7 +61,7 @@ function AuthGuard() {
     } else if (isAuthenticated && inAuthGroup) {
       router.replace("/(tabs)");
     }
-  }, [isAuthenticated, isHydrated, router, segments]);
+  }, [isAuthenticated, isHydrated, isVerifying, router, segments]);
 
   return null;
 }
@@ -106,6 +109,7 @@ export default function RootLayout() {
   const hydrate = useAuthStore((s) => s.hydrate);
   const setUser = useAuthStore((s) => s.setUser);
   const logout = useAuthStore((s) => s.logout);
+  const setVerifying = useAuthStore((s) => s.setVerifying);
   const isHydrated = useAuthStore((s) => s.isHydrated);
   const hydrateTheme = useThemeStore((s) => s.hydrate);
   const isThemeHydrated = useThemeStore((s) => s.isHydrated);
@@ -128,20 +132,23 @@ export default function RootLayout() {
     const initialize = async () => {
       const hasTokens = await hydrate();
       if (hasTokens) {
-        // Validate session with the server
+        // Signal that we are verifying an existing session — login screen
+        // will hide its form and show only the logo during this period.
+        setVerifying(true);
         try {
           const user = await getMe();
           setUser(user);
-          // Mark as authenticated (tokens already in store from hydrate)
-          useAuthStore.setState({ isAuthenticated: true });
+          useAuthStore.setState({ isAuthenticated: true, isVerifying: false });
         } catch (_err) {
-          // Tokens invalid or expired — clear and redirect to login
+          // Tokens invalid/expired — clear and show login form
+          setVerifying(false);
           await logout();
         }
       }
+      // No tokens → isVerifying stays false → login form shown immediately
     };
     initialize();
-  }, [hydrate, logout, setUser]);
+  }, [hydrate, logout, setUser, setVerifying]);
 
   useEffect(() => {
     hydrateTheme();

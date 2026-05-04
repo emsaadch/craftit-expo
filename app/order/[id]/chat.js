@@ -94,7 +94,11 @@ export default function ChatScreen() {
     ({ item }) => (
       <MessageBubble
         message={item}
-        isCustomer={item.senderRole === "customer" || item.sender === user?._id}
+        isCustomer={
+          item.senderRole
+            ? item.senderRole === "customer"
+            : item.sender === user?._id
+        }
       />
     ),
     [user?._id],

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useRef, useEffect } from "react";
 import {
   View,
   Text,
@@ -7,6 +7,8 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
+  Animated,
+  Linking,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useForm, Controller } from "react-hook-form";
@@ -16,7 +18,7 @@ import { z } from "zod";
 import Input from "../../components/ui/Input";
 import { PrimaryButton } from "../../components/ui/Button";
 import { showToast } from "../../components/ui/Toast";
-import { login as loginApi } from "../../services/authService";
+import { login as loginApi, getMe } from "../../services/authService";
 import { useAuthStore } from "../../store/authStore";
 import { registerPushToken } from "../../utils/notifications";
 import { fonts, sizes, radius } from "../../constants/theme";
@@ -32,8 +34,26 @@ export default function LoginScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { login } = useAuthStore();
+  const isVerifying = useAuthStore((s) => s.isVerifying);
   const [loading, setLoading] = useState(false);
   const [serverError, setServerError] = useState("");
+
+  // Animated value for smooth fade-in of login form once verification completes
+  const formOpacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!isVerifying) {
+      // Smoothly fade the form in (250ms) when verification ends (or was never started)
+      Animated.timing(formOpacity, {
+        toValue: 1,
+        duration: 250,
+        useNativeDriver: true,
+      }).start();
+    } else {
+      // Instantly hide form while verifying
+      formOpacity.setValue(0);
+    }
+  }, [isVerifying, formOpacity]);
 
   const {
     control,
@@ -64,6 +84,16 @@ export default function LoginScreen() {
       // Persist tokens + update Zustand
       await login(user, accessToken, refreshToken);
 
+      // Fetch complete user profile to ensure all fields are populated
+      // (profilePicture, phone, etc.)
+      try {
+        const completeUser = await getMe();
+        useAuthStore.getState().setUser(completeUser);
+      } catch (err) {
+        // If getMe fails, proceed with the user object from login
+        console.warn("Failed to fetch complete user profile after login:", err);
+      }
+
       // Register push token (non-blocking)
       registerPushToken(user._id);
 
@@ -92,6 +122,23 @@ export default function LoginScreen() {
     }
   };
 
+  const handleSignupLink = async () => {
+    // Build website URL from env — strip /api suffix if present
+    const webBaseUrl =
+      process.env.EXPO_PUBLIC_WEB_URL ||
+      (process.env.EXPO_PUBLIC_API_URL || "").replace(/\/api\/?$/, "");
+
+    if (webBaseUrl) {
+      try {
+        await Linking.openURL(webBaseUrl);
+      } catch {
+        showToast("Unable to open website.", "error");
+      }
+    } else {
+      showToast("Website URL is not configured.", "error");
+    }
+  };
+
   return (
     <View style={styles.screen}>
       <KeyboardAvoidingView
@@ -105,87 +152,93 @@ export default function LoginScreen() {
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
         >
-          {/* Logo wordmark */}
+          {/* Logo wordmark — always visible */}
           <View style={styles.logoContainer}>
             <Text style={styles.logoText}>CraftIt</Text>
             <Text style={styles.tagline}>B2B Custom Manufacturing</Text>
+            {isVerifying && (
+              <Text style={styles.verifyingText}>Signing you in…</Text>
+            )}
           </View>
 
-          {/* Glassmorphism card */}
-          <View style={styles.card}>
-            <Text style={styles.heading}>Welcome back</Text>
-            <Text style={styles.subheading}>Sign in to your account</Text>
+          {/* Login form — fades in smoothly once verification is done */}
+          <Animated.View style={{ opacity: formOpacity }}>
+            {/* Glassmorphism card */}
+            <View style={styles.card}>
+              <Text style={styles.heading}>Welcome back</Text>
+              <Text style={styles.subheading}>Sign in to your account</Text>
 
-            {/* Server error */}
-            {serverError ? (
-              <View style={styles.errorBox}>
-                <Text style={styles.errorText}>{serverError}</Text>
-              </View>
-            ) : null}
+              {/* Server error */}
+              {serverError ? (
+                <View style={styles.errorBox}>
+                  <Text style={styles.errorText}>{serverError}</Text>
+                </View>
+              ) : null}
 
-            {/* Email */}
-            <Controller
-              control={control}
-              name="email"
-              render={({ field: { onChange, value, onBlur } }) => (
-                <Input
-                  label="Email Address"
-                  placeholder="you@example.com"
-                  value={value}
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  error={errors.email?.message}
-                  iconName="mail-outline"
-                  keyboardType="email-address"
-                  autoComplete="email"
-                  dark
-                />
-              )}
-            />
+              {/* Email */}
+              <Controller
+                control={control}
+                name="email"
+                render={({ field: { onChange, value, onBlur } }) => (
+                  <Input
+                    label="Email Address"
+                    placeholder="you@example.com"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    error={errors.email?.message}
+                    iconName="mail-outline"
+                    keyboardType="email-address"
+                    autoComplete="email"
+                    dark
+                  />
+                )}
+              />
 
-            {/* Password */}
-            <Controller
-              control={control}
-              name="password"
-              render={({ field: { onChange, value, onBlur } }) => (
-                <Input
-                  label="Password"
-                  placeholder="Enter your password"
-                  value={value}
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  error={errors.password?.message}
-                  iconName="lock-closed-outline"
-                  secureTextEntry
-                  dark
-                />
-              )}
-            />
+              {/* Password */}
+              <Controller
+                control={control}
+                name="password"
+                render={({ field: { onChange, value, onBlur } }) => (
+                  <Input
+                    label="Password"
+                    placeholder="Enter your password"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    error={errors.password?.message}
+                    iconName="lock-closed-outline"
+                    secureTextEntry
+                    dark
+                  />
+                )}
+              />
 
-            {/* Forgot password */}
-            <TouchableOpacity
-              style={styles.forgotBtn}
-              onPress={() => router.push("/(auth)/forgot-password")}
-            >
-              <Text style={styles.forgotText}>Forgot password?</Text>
-            </TouchableOpacity>
+              {/* Forgot password */}
+              <TouchableOpacity
+                style={styles.forgotBtn}
+                onPress={() => router.push("/(auth)/forgot-password")}
+              >
+                <Text style={styles.forgotText}>Forgot password?</Text>
+              </TouchableOpacity>
 
-            {/* Login button */}
-            <PrimaryButton
-              title="Sign In"
-              onPress={handleSubmit(onSubmit)}
-              loading={loading}
-              style={{ marginTop: 8 }}
-            />
-          </View>
+              {/* Login button */}
+              <PrimaryButton
+                title="Sign In"
+                onPress={handleSubmit(onSubmit)}
+                loading={loading}
+                style={{ marginTop: 8 }}
+              />
+            </View>
 
-          {/* Sign up link */}
-          <View style={styles.signupRow}>
-            <Text style={styles.signupText}>{"Don't have an account? "}</Text>
-            <TouchableOpacity onPress={() => router.push("/(auth)/signup")}>
-              <Text style={styles.signupLink}>Sign up</Text>
-            </TouchableOpacity>
-          </View>
+            {/* Sign up link — now opens website instead of signup screen */}
+            <View style={styles.signupRow}>
+              <Text style={styles.signupText}>{"Don't have an account? "}</Text>
+              <TouchableOpacity onPress={handleSignupLink}>
+                <Text style={styles.signupLink}>Sign up on the website →</Text>
+              </TouchableOpacity>
+            </View>
+          </Animated.View>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -225,6 +278,13 @@ const createStyles = (colors) =>
       marginTop: 4,
       letterSpacing: 1.2,
       textTransform: "uppercase",
+    },
+    verifyingText: {
+      fontFamily: fonts.body,
+      fontSize: sizes.sm,
+      color: colors.darkTextMuted,
+      marginTop: 12,
+      opacity: 0.7,
     },
     card: {
       backgroundColor: colors.darkSurface,

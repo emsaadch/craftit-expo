@@ -82,6 +82,11 @@ export default function SupportScreen() {
           renderItem={({ item }) => {
             const statusConfig =
               STATUS_CONFIG[item.status] || STATUS_CONFIG.open;
+
+            const displayId = item.ticketNumber
+              ? `#${item.ticketNumber}`
+              : `#${item._id.slice(0, 8).toUpperCase()}`;
+
             return (
               <TouchableOpacity
                 style={[styles.ticketCard, shadow.sm]}
@@ -89,9 +94,7 @@ export default function SupportScreen() {
                 activeOpacity={0.9}
               >
                 <View style={styles.ticketHeader}>
-                  <Text style={styles.ticketId}>
-                    #{item._id.slice(0, 8).toUpperCase()}
-                  </Text>
+                  <Text style={styles.ticketId}>{displayId}</Text>
                   <View
                     style={[
                       styles.statusPill,

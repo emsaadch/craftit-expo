@@ -24,7 +24,7 @@ export function useNotifications(params = { limit: 50 }) {
       return data;
     },
     enabled: isAuthenticated,
-    staleTime: 30 * 1000,
+    staleTime: 60 * 1000,
   });
 }
 

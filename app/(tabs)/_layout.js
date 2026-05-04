@@ -3,6 +3,7 @@ import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { View, Text, StyleSheet } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNotificationStore } from "../../store/notificationStore";
 import { useThemeStore } from "../../store/themeStore";
 import { useTheme } from "../../hooks/useTheme";
@@ -39,7 +40,13 @@ function NotificationIcon({ color, focused, styles }) {
 export default function TabsLayout() {
   const isDark = useThemeStore((s) => s.isDark);
   const { colors } = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  // Use safe area bottom inset so the tab bar sits above the system nav bar
+  // on devices with legacy on-screen buttons (Android 3-button nav).
+  const insets = useSafeAreaInsets();
+  const styles = useMemo(
+    () => createStyles(colors, insets.bottom),
+    [colors, insets.bottom],
+  );
 
   return (
     <>
@@ -134,14 +141,16 @@ export default function TabsLayout() {
   );
 }
 
-const createStyles = (colors) =>
+const createStyles = (colors, bottomInset) =>
   StyleSheet.create({
     tabBar: {
-      height: tabBarTokens.height + 10,
+      // Total height = icon + label + top padding + bottom safe area
+      height: tabBarTokens.height + 10 + Math.max(bottomInset, 0),
       backgroundColor: colors.surface,
       borderTopColor: colors.border,
       borderTopWidth: 1,
-      paddingBottom: 8,
+      // Respect system nav bar on legacy Android (3-button nav)
+      paddingBottom: Math.max(bottomInset, 8),
       paddingTop: 4,
       elevation: 8,
       shadowColor: "#000",
