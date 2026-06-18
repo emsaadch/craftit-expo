@@ -24,16 +24,11 @@ import { useThemeStore } from "../../store/themeStore";
 import { useTheme } from "../../hooks/useTheme";
 import { formatPrice } from "../../utils/formatPrice";
 import { formatCountdown } from "../../utils/formatDate";
+import { CATEGORIES } from "../../constants/constants";
 
 const DEFAULT_CATEGORIES = [
   { id: "", label: "All" },
-  { id: "Electronics", label: "Electronics" },
-  { id: "Mechanical", label: "Mechanical" },
-  { id: "Textile", label: "Textile" },
-  { id: "Plastics", label: "Plastics" },
-  { id: "Metal", label: "Metal" },
-  { id: "Wood", label: "Wood" },
-  { id: "Packaging", label: "Packaging" },
+  ...CATEGORIES.map((c) => ({ id: c, label: c })),
 ];
 
 export default function ExploreScreen() {
@@ -183,7 +178,7 @@ export default function ExploreScreen() {
     if (isThemeSwitching) return;
     setIsThemeSwitching(true);
     try {
-      await toggleMode();
+      await toggleMode({ reload: false });
     } catch (_error) {
       // Ignore and keep current theme if toggling fails.
     } finally {

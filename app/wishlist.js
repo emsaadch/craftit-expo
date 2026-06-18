@@ -132,7 +132,7 @@ export default function WishlistScreen() {
             // FIX: expo-image crashes when source={{ uri: undefined }}.
             // Only pass a source object when the URI is a non-empty string.
             const rawUri = isProduct
-              ? item.images?.[0] || item.imageUrl
+              ? item.images?.[0] || item.imageUrl || item.model3D?.thumbnailUrl
               : item.profilePicture ||
                 item.profileImage ||
                 item.logoUrl ||

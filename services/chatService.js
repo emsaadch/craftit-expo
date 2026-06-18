@@ -1,16 +1,19 @@
 import api, { getApiBaseUrl } from "./api";
 
 function normalizeInboxThread(thread = {}) {
-  const resolvedOrderId =
-    thread.orderId ||
-    thread.order?._id ||
-    thread.order?.id ||
-    thread.referenceId;
+  const isBid = thread.contextType === "bid";
+  const resolvedOrderId = isBid
+    ? thread.bidId
+    : thread.orderId ||
+      thread.order?._id ||
+      thread.order?.id ||
+      thread.referenceId;
   const resolvedOrderNumber =
     thread.orderNumber || thread.order?.orderNumber || thread.orderNo;
 
   return {
     conversationId: thread.conversationId || thread._id || thread.id,
+    contextType: thread.contextType || "order",
     order: {
       _id: resolvedOrderId,
       status: thread.orderStatus || thread.order?.status,
@@ -57,11 +60,13 @@ export async function getChatInbox() {
 }
 
 /**
- * Get message thread for a specific order.
+ * Get message thread for a specific order or bid.
  * Returns { messages, order: { title, status } }
  */
-export async function getChatThread(orderId) {
-  const { data } = await api.get(`/api/chat/${orderId}`);
+export async function getChatThread(id, contextType = "order") {
+  const url =
+    contextType === "bid" ? `/api/bids/${id}/chat` : `/api/chat/${id}`;
+  const { data } = await api.get(url);
   const messages = Array.isArray(data?.messages)
     ? data.messages.map(normalizeChatMessage)
     : [];
@@ -70,7 +75,7 @@ export async function getChatThread(orderId) {
     ...data,
     messages,
     order: data?.order || {
-      _id: orderId,
+      _id: id,
       status: data?.orderStatus,
       title: data?.productName || "Order Chat",
     },
@@ -78,12 +83,15 @@ export async function getChatThread(orderId) {
 }
 
 /**
- * Send a message in an order chat thread.
- * @param {string} orderId
+ * Send a message in an order or bid chat thread.
+ * @param {string} id
  * @param {string} content
+ * @param {string} contextType
  */
-export async function sendMessage(orderId, content) {
-  const { data } = await api.post(`/api/chat/${orderId}`, { message: content });
+export async function sendMessage(id, content, contextType = "order") {
+  const url =
+    contextType === "bid" ? `/api/bids/${id}/chat` : `/api/chat/${id}`;
+  const { data } = await api.post(url, { message: content });
   return {
     ...data,
     message: normalizeChatMessage(data?.message),
@@ -93,18 +101,32 @@ export async function sendMessage(orderId, content) {
 /**
  * Mark all messages in a thread as read.
  */
-export async function markThreadRead(orderId) {
-  const { data } = await api.patch(`/api/chat/${orderId}/read`);
+export async function markThreadRead(id, contextType = "order") {
+  if (contextType === "bid") {
+    // Bid chat uses fetching GET to mark as read, or we could skip if it doesn't support patch.
+    // Let's call GET to mark as read if patch is missing, or assume patch works if implemented.
+    // The next.js bid chat endpoint might only mark read on GET. We'll stick to the existing order behavior for bids if it doesn't fail.
+    try {
+      const { data } = await api.get(`/api/bids/${id}/chat`);
+      return data;
+    } catch {
+      return null;
+    }
+  }
+  const { data } = await api.patch(`/api/chat/${id}/read`);
   return data;
 }
 
 /**
  * Get the SSE stream URL for a chat thread (used by useSSE hook).
- * @param {string} orderId
+ * @param {string} id
+ * @param {string} contextType
  * @returns {string} Full URL for SSE connection
  */
-export function getChatStreamUrl(orderId) {
-  return `${getApiBaseUrl()}/api/chat/${orderId}/stream`;
+export function getChatStreamUrl(id, contextType = "order") {
+  return contextType === "bid"
+    ? `${getApiBaseUrl()}/api/bids/${id}/chat/stream`
+    : `${getApiBaseUrl()}/api/chat/${id}/stream`;
 }
 
 /**

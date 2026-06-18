@@ -25,43 +25,18 @@ import { formatPrice } from "../../utils/formatPrice";
 import { useAuthStore } from "../../store/authStore";
 
 // ─── Order filters ───────────────────────────────────────────────────────────
+import { ORDER_STATUSES } from "../../constants/constants";
+
 const ORDER_FILTERS = [
   { id: "all", label: "All" },
-  { id: "active", label: "Active" },
-  { id: "pending_acceptance", label: "Awaiting" },
-  { id: "in_production", label: "Production" },
-  { id: "shipped", label: "Shipped" },
-  { id: "completed", label: "Completed" },
-  { id: "cancelled", label: "Cancelled" },
-  { id: "disputed", label: "Disputed" },
+  ...ORDER_STATUSES.map((s) => ({ id: s.value, label: s.label })),
 ];
 const FILTER_IDS = ORDER_FILTERS.map((f) => f.id);
-const ACTIVE_ORDER_STATUSES = [
-  "pending_acceptance",
-  "accepted",
-  "in_production",
-];
 
 function filterOrders(orders, filter) {
   if (!orders) return [];
-  switch (filter) {
-    case "active":
-      return orders.filter((o) => ACTIVE_ORDER_STATUSES.includes(o.status));
-    case "completed":
-      return orders.filter((o) => o.status === "completed");
-    case "cancelled":
-      return orders.filter((o) => o.status === "cancelled");
-    case "disputed":
-      return orders.filter((o) => o.status === "disputed");
-    case "pending_acceptance":
-      return orders.filter((o) => o.status === "pending_acceptance");
-    case "in_production":
-      return orders.filter((o) => o.status === "in_production");
-    case "shipped":
-      return orders.filter((o) => o.status === "shipped");
-    default:
-      return orders;
-  }
+  if (filter === "all") return orders;
+  return orders.filter((o) => o.status === filter);
 }
 
 // Stale-while-revalidate threshold — kept in sync with staleTime in hooks

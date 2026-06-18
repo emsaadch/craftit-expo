@@ -15,7 +15,7 @@ export default function OrderCard({ order, style }) {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const shortId =
     order.orderNumber || order._id?.slice(-8).toUpperCase() || "—";
-  const imageUri = order.product?.images?.[0] || order.product?.imageUrl;
+  const imageUri = order.product?.images?.[0] || order.product?.imageUrl || order.product?.model3D?.thumbnailUrl;
 
   return (
     <TouchableOpacity

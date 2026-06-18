@@ -33,7 +33,7 @@ export default function ProductCard({ product, style }) {
     toggleWishlist({ itemId: product._id, itemType: "product" });
   };
 
-  const imageUri = product.images?.[0] || product.imageUrl;
+  const imageUri = product.images?.[0] || product.imageUrl || product.model3D?.thumbnailUrl;
 
   return (
     <TouchableOpacity

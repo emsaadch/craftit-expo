@@ -40,7 +40,7 @@ export default function OrderDetailScreen() {
   if (!order) return null;
 
   const currentStepIndex = STATUS_PIPELINE.indexOf(order.status);
-  const imageUri = order.product?.images?.[0] || order.product?.imageUrl;
+  const imageUri = order.product?.images?.[0] || order.product?.imageUrl || order.product?.model3D?.thumbnailUrl;
   const isShipped = ["shipped", "completed"].includes(order.status);
 
   // The human-readable order number (ORD-xxxxx), falling back to the id slice

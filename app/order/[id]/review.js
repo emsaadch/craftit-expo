@@ -56,7 +56,7 @@ export default function ReviewScreen() {
     );
   };
 
-  const imageUri = order?.product?.images?.[0] || order?.product?.imageUrl;
+  const imageUri = order?.product?.images?.[0] || order?.product?.imageUrl || order?.product?.model3D?.thumbnailUrl;
 
   return (
     <View style={styles.screen}>

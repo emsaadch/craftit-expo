@@ -24,7 +24,10 @@ export default function ConversationCard({ conversation, style }) {
     (order?._id ? order._id.slice(0, 8).toUpperCase() : "-");
 
   const handlePress = () => {
-    router.push(`/order/${order._id}/chat`);
+    router.push({
+      pathname: `/order/${order._id}/chat`,
+      params: { contextType: conversation.contextType }
+    });
   };
 
   return (

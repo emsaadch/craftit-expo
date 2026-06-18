@@ -25,11 +25,11 @@ export function useChatInbox() {
 /**
  * Single order chat thread.
  */
-export function useChatThread(orderId) {
+export function useChatThread(id, contextType = "order") {
   return useQuery({
-    queryKey: queryKeys.chat.thread(orderId),
-    queryFn: () => getChatThread(orderId),
-    enabled: !!orderId,
+    queryKey: [...queryKeys.chat.thread(id), contextType],
+    queryFn: () => getChatThread(id, contextType),
+    enabled: !!id,
     staleTime: 0, // Always fresh — SSE handles live updates
   });
 }
@@ -39,18 +39,18 @@ export function useChatThread(orderId) {
  * Optimistically inserts the message into the cache with correct sender info
  * so it immediately appears on the right side (purple bubble) without flicker.
  */
-export function useSendMessage(orderId) {
+export function useSendMessage(id, contextType = "order") {
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
 
   return useMutation({
-    mutationFn: (content) => sendMessage(orderId, content),
+    mutationFn: (content) => sendMessage(id, content, contextType),
 
     onMutate: async (content) => {
       await queryClient.cancelQueries({
-        queryKey: queryKeys.chat.thread(orderId),
+        queryKey: [...queryKeys.chat.thread(id), contextType],
       });
-      const previous = queryClient.getQueryData(queryKeys.chat.thread(orderId));
+      const previous = queryClient.getQueryData([...queryKeys.chat.thread(id), contextType]);
 
       const optimisticMessage = {
         _id: `optimistic_${Date.now()}`,
@@ -61,7 +61,7 @@ export function useSendMessage(orderId) {
         isOptimistic: true,
       };
 
-      queryClient.setQueryData(queryKeys.chat.thread(orderId), (old) => ({
+      queryClient.setQueryData([...queryKeys.chat.thread(id), contextType], (old) => ({
         ...old,
         messages: [...(old?.messages || []), optimisticMessage],
       }));
@@ -72,7 +72,7 @@ export function useSendMessage(orderId) {
     onError: (_, __, context) => {
       if (context?.previous) {
         queryClient.setQueryData(
-          queryKeys.chat.thread(orderId),
+          [...queryKeys.chat.thread(id), contextType],
           context.previous,
         );
       }
@@ -80,7 +80,7 @@ export function useSendMessage(orderId) {
 
     onSettled: () => {
       queryClient.invalidateQueries({
-        queryKey: queryKeys.chat.thread(orderId),
+        queryKey: [...queryKeys.chat.thread(id), contextType],
       });
       queryClient.invalidateQueries({ queryKey: queryKeys.chat.inbox() });
     },

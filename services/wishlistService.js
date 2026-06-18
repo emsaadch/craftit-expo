@@ -6,7 +6,7 @@ function normalizeWishlistItem(item = {}) {
     _id: item._id || item.id,
     itemType: item.itemType || "product",
     pricePerUnit: item.pricePerUnit ?? item.price ?? 0,
-    imageUrl: item.imageUrl || item.images?.[0] || null,
+    imageUrl: item.imageUrl || item.images?.[0] || item.model3D?.thumbnailUrl || null,
   };
 }
 

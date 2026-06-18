@@ -22,7 +22,7 @@ import { queryKeys } from "../../../constants/queryKeys";
 import { useTheme } from "../../../hooks/useTheme";
 
 export default function ChatScreen() {
-  const { id: orderId } = useLocalSearchParams();
+  const { id: orderId, contextType = "order" } = useLocalSearchParams();
   const router = useRouter();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -42,14 +42,14 @@ export default function ChatScreen() {
     }, 80);
   }, []);
 
-  const { data, isLoading } = useChatThread(orderId);
-  const { mutate: sendMsg, isPending: sending } = useSendMessage(orderId);
+  const { data, isLoading } = useChatThread(orderId, contextType);
+  const { mutate: sendMsg, isPending: sending } = useSendMessage(orderId, contextType);
   const { mutate: markRead } = useMarkThreadRead();
 
   // Mark as read on mount
   useEffect(() => {
-    if (orderId) markRead(orderId);
-  }, [markRead, orderId]);
+    if (orderId) markRead(orderId, contextType);
+  }, [markRead, orderId, contextType]);
 
   const messages = data?.messages || [];
   const order = data?.order;
@@ -59,7 +59,7 @@ export default function ChatScreen() {
   const handleSSE = useCallback(
     (event) => {
       if (event.type === "new_message" && event.message) {
-        queryClient.setQueryData(queryKeys.chat.thread(orderId), (old) => {
+        queryClient.setQueryData([...queryKeys.chat.thread(orderId), contextType], (old) => {
           if (!old) return old;
           // Avoid duplicates
           const exists = old.messages.some((m) => m._id === event.message._id);
@@ -69,10 +69,10 @@ export default function ChatScreen() {
         scheduleScrollToEnd(true);
       }
     },
-    [orderId, queryClient, scheduleScrollToEnd],
+    [orderId, contextType, queryClient, scheduleScrollToEnd],
   );
 
-  useSSE(getChatStreamUrl(orderId), handleSSE, { enabled: !!orderId });
+  useSSE(getChatStreamUrl(orderId, contextType), handleSSE, { enabled: !!orderId });
 
   const handleSend = (content) => {
     sendMsg(content, {
