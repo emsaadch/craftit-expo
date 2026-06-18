@@ -21,7 +21,6 @@
         "backgroundColor": "#0f0623"
       },
       "package": "com.craftit.mobile",
-      "largeHeap": true,
       "permissions": [
         "android.permission.RECEIVE_BOOT_COMPLETED",
         "android.permission.VIBRATE",
