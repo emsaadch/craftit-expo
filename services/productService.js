@@ -46,7 +46,19 @@ function normalizeQaEntry(entry = {}) {
  * @param {Object} params - { search, category, minPrice, maxPrice, minMOQ, page, limit, manufacturerId }
  */
 export async function getPublicProducts(params = {}) {
-  const { data } = await api.get("/api/products/public", { params });
+  const requestParams = { ...params };
+  if (requestParams.minMOQ !== undefined && requestParams.minMoq === undefined) {
+    requestParams.minMoq = requestParams.minMOQ;
+    delete requestParams.minMOQ;
+  }
+  if (requestParams.maxMOQ !== undefined && requestParams.maxMoq === undefined) {
+    requestParams.maxMoq = requestParams.maxMOQ;
+    delete requestParams.maxMOQ;
+  }
+
+  const { data } = await api.get("/api/products/public", {
+    params: requestParams,
+  });
   const products = Array.isArray(data?.products)
     ? data.products.map(normalizeProduct)
     : [];

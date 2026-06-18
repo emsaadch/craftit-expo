@@ -1,11 +1,17 @@
-import api from './api';
+import api from "./api";
 
 /**
  * Submit a review for a completed order.
- * @param {Object} payload - { orderId, rating, comment }
+ * @param {Object} payload - { orderId, rating|overallRating, comment, ... }
  */
 export async function submitReview(payload) {
-  const { data } = await api.post('/api/reviews', payload);
+  const requestBody = {
+    ...payload,
+    overallRating: payload?.overallRating ?? payload?.rating,
+  };
+  delete requestBody.rating;
+
+  const { data } = await api.post("/api/reviews", requestBody);
   return data;
 }
 
@@ -14,7 +20,9 @@ export async function submitReview(payload) {
  * @param {string} manufacturerId
  */
 export async function getManufacturerReviews(manufacturerId) {
-  const { data } = await api.get('/api/reviews', { params: { manufacturerId } });
+  const { data } = await api.get("/api/reviews", {
+    params: { manufacturerId },
+  });
   return data;
 }
 

@@ -12,10 +12,11 @@ function normalizeAuthTokens(data = {}) {
  * Login with email and password.
  * Returns { accessToken, refreshToken, user }
  */
-export async function login(email, password) {
+export async function login(email, password, twoFactorCode) {
   const { data } = await api.post("/api/mobile/auth/login", {
     email,
     password,
+    ...(twoFactorCode && { twoFactorCode }),
   });
   const { accessToken, refreshToken } = normalizeAuthTokens(data);
   return {
@@ -60,28 +61,6 @@ export async function getMe() {
   return data.user;
 }
 
-/**
- * Register a new customer account.
- * Returns { user }
- */
-export async function registerCustomer({
-  name,
-  email,
-  password,
-  phone,
-  city,
-  country,
-}) {
-  const { data } = await api.post("/api/auth/register/customer", {
-    name,
-    email,
-    password,
-    ...(phone && { phone }),
-    ...(city && { city }),
-    ...(country && { country }),
-  });
-  return data;
-}
 
 /**
  * Change password for currently authenticated user.
@@ -103,12 +82,22 @@ export async function forgotPassword(email) {
 }
 
 /**
- * Reset password with token from email.
+ * Verify the 8-digit OTP sent for password reset.
+ * Returns { access_token }
  */
-export async function resetPassword(token, newPassword) {
+export async function verifyResetOtp(email, otp) {
+  const { data } = await api.post("/api/auth/verify-reset-otp", { email, otp });
+  return data;
+}
+
+/**
+ * Reset password with Supabase access token from the reset email redirect.
+ */
+export async function resetPassword(accessToken, password, confirmPassword) {
   const { data } = await api.post("/api/auth/reset-password", {
-    token,
-    newPassword,
+    access_token: accessToken,
+    password,
+    confirmPassword: confirmPassword || password,
   });
   return data;
 }

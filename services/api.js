@@ -1,7 +1,13 @@
 import axios from "axios";
 import * as SecureStore from "expo-secure-store";
 
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL || "http://localhost:3000";
+export function getApiBaseUrl() {
+  const configured =
+    process.env.EXPO_PUBLIC_API_URL || "http://localhost:3000";
+  return configured.replace(/\/api\/?$/, "").replace(/\/+$/, "");
+}
+
+export const BASE_URL = getApiBaseUrl();
 
 // ─────────────────────────────────────────
 //  Axios instance

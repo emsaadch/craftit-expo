@@ -1,4 +1,4 @@
-import api from "./api";
+import api, { getApiBaseUrl } from "./api";
 
 function normalizeInboxThread(thread = {}) {
   const resolvedOrderId =
@@ -104,8 +104,7 @@ export async function markThreadRead(orderId) {
  * @returns {string} Full URL for SSE connection
  */
 export function getChatStreamUrl(orderId) {
-  const base = process.env.EXPO_PUBLIC_API_URL || "http://localhost:3000";
-  return `${base}/api/chat/${orderId}/stream`;
+  return `${getApiBaseUrl()}/api/chat/${orderId}/stream`;
 }
 
 /**
@@ -113,6 +112,5 @@ export function getChatStreamUrl(orderId) {
  * @returns {string} Full URL for SSE connection
  */
 export function getAuthEventsUrl() {
-  const base = process.env.EXPO_PUBLIC_API_URL || "http://localhost:3000";
-  return `${base}/api/auth/events`;
+  return `${getApiBaseUrl()}/api/auth/events`;
 }

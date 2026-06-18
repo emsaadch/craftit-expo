@@ -47,7 +47,7 @@ CraftIt is a React Native mobile app built with [Expo](https://expo.dev/) and [E
 - **Expo CLI / EAS CLI** as needed for local runs and cloud builds ([Expo documentation](https://docs.expo.dev/)).
 - A running **CraftIt (or compatible) Next.js API** reachable from the device or emulator (see environment variables below).
 
-For **physical devices**, `localhost` on your PC is not the phone’s localhost. Use your machine’s LAN IP (for example `http://192.168.1.10:3000/api`) and ensure the backend accepts connections from that host.
+For **physical devices**, `localhost` on your PC is not the phone’s localhost. Use your machine’s LAN IP (for example `http://192.168.1.10:3000`) and ensure the backend accepts connections from that host.
 
 ---
 
@@ -59,12 +59,12 @@ Create a **`.env`** file in the project root (same folder as `package.json`). Ex
 
 ```env
 # ── API URL ───────────────────────────────────────────────────────────────────
-# The full base URL of your Next.js backend, including /api.
-# The mobile app appends paths like /api/auth/login, /api/orders, etc.
-# Development (same machine):  http://localhost:3000/api
-# Development (physical device / LAN): http://192.168.x.x:3000/api
-# Production:  https://yourdomain.com/api
-EXPO_PUBLIC_API_URL=http://localhost:3000/api
+# The base URL of your Next.js backend. The app normalizes either form, but
+# using the origin without /api is recommended.
+# Development (same machine):  http://localhost:3000
+# Development (physical device / LAN): http://192.168.x.x:3000
+# Production:  https://yourdomain.com
+EXPO_PUBLIC_API_URL=http://localhost:3000
 
 # ── Website URL ───────────────────────────────────────────────────────────────
 # The public-facing web app URL shown to users when they need to perform an
@@ -90,7 +90,7 @@ EXPO_PUBLIC_THEME_SWITCH_STRATEGY=instant
 
 | Variable | Purpose |
 |----------|---------|
-| `EXPO_PUBLIC_API_URL` | Base URL for the backend API (must include `/api` if your server mounts routes there). |
+| `EXPO_PUBLIC_API_URL` | Base URL for the backend. Use the origin without `/api`; the app also tolerates a trailing `/api`. |
 | `EXPO_PUBLIC_WEB_URL` | Base URL of the marketing/web app for flows that open in the browser. |
 | `EXPO_PUBLIC_THEME_SWITCH_STRATEGY` | `instant` or `reload` for theme changes (see comments above). |
 

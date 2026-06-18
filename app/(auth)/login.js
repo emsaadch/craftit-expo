@@ -27,6 +27,7 @@ import { useTheme } from "../../hooks/useTheme";
 const schema = z.object({
   email: z.string().email("Enter a valid email address"),
   password: z.string().min(1, "Password is required"),
+  twoFactorCode: z.string().optional(),
 });
 
 export default function LoginScreen() {
@@ -37,6 +38,7 @@ export default function LoginScreen() {
   const isVerifying = useAuthStore((s) => s.isVerifying);
   const [loading, setLoading] = useState(false);
   const [serverError, setServerError] = useState("");
+  const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
 
   // Animated value for smooth fade-in of login form once verification completes
   const formOpacity = useRef(new Animated.Value(0)).current;
@@ -58,10 +60,11 @@ export default function LoginScreen() {
   const {
     control,
     handleSubmit,
+    setError,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(schema),
-    defaultValues: { email: "", password: "" },
+    defaultValues: { email: "", password: "", twoFactorCode: "" },
   });
 
   const getApiMessage = (error) =>
@@ -70,8 +73,23 @@ export default function LoginScreen() {
     error?.message ||
     "";
 
-  const onSubmit = async ({ email, password }) => {
+  const resetTwoFactorChallenge = () => {
+    if (requiresTwoFactor) {
+      setRequiresTwoFactor(false);
+      setServerError("");
+    }
+  };
+
+  const onSubmit = async ({ email, password, twoFactorCode }) => {
     if (loading) return;
+
+    if (requiresTwoFactor && !String(twoFactorCode || "").trim()) {
+      setError("twoFactorCode", {
+        type: "manual",
+        message: "Enter the code sent to your email",
+      });
+      return;
+    }
 
     setLoading(true);
     setServerError("");
@@ -79,10 +97,12 @@ export default function LoginScreen() {
       const { accessToken, refreshToken, user } = await loginApi(
         email.trim(),
         password,
+        requiresTwoFactor ? twoFactorCode.trim() : undefined,
       );
 
       // Persist tokens + update Zustand
       await login(user, accessToken, refreshToken);
+      setRequiresTwoFactor(false);
 
       // Fetch complete user profile to ensure all fields are populated
       // (profilePicture, phone, etc.)
@@ -95,13 +115,22 @@ export default function LoginScreen() {
       }
 
       // Register push token (non-blocking)
-      registerPushToken(user._id);
+      registerPushToken(user._id || user.id);
 
       // Navigate to main app
       router.replace("/(tabs)");
     } catch (error) {
       const status = error.response?.status;
+      const code = error.response?.data?.code;
       const backendMessage = getApiMessage(error);
+
+      if (code === "TWO_FACTOR_REQUIRED") {
+        setRequiresTwoFactor(true);
+        setServerError(
+          backendMessage || "Enter the code we sent to your email.",
+        );
+        return;
+      }
 
       if (status === 401) {
         setServerError(backendMessage || "Invalid email or password.");
@@ -184,7 +213,10 @@ export default function LoginScreen() {
                     label="Email Address"
                     placeholder="you@example.com"
                     value={value}
-                    onChangeText={onChange}
+                    onChangeText={(text) => {
+                      resetTwoFactorChallenge();
+                      onChange(text);
+                    }}
                     onBlur={onBlur}
                     error={errors.email?.message}
                     iconName="mail-outline"
@@ -204,7 +236,10 @@ export default function LoginScreen() {
                     label="Password"
                     placeholder="Enter your password"
                     value={value}
-                    onChangeText={onChange}
+                    onChangeText={(text) => {
+                      resetTwoFactorChallenge();
+                      onChange(text);
+                    }}
                     onBlur={onBlur}
                     error={errors.password?.message}
                     iconName="lock-closed-outline"
@@ -213,6 +248,27 @@ export default function LoginScreen() {
                   />
                 )}
               />
+
+              {requiresTwoFactor ? (
+                <Controller
+                  control={control}
+                  name="twoFactorCode"
+                  render={({ field: { onChange, value, onBlur } }) => (
+                    <Input
+                      label="Verification Code"
+                      placeholder="Enter email code"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      error={errors.twoFactorCode?.message}
+                      iconName="shield-checkmark-outline"
+                      keyboardType="number-pad"
+                      autoComplete="one-time-code"
+                      dark
+                    />
+                  )}
+                />
+              ) : null}
 
               {/* Forgot password */}
               <TouchableOpacity
@@ -224,7 +280,7 @@ export default function LoginScreen() {
 
               {/* Login button */}
               <PrimaryButton
-                title="Sign In"
+                title={requiresTwoFactor ? "Verify Code" : "Sign In"}
                 onPress={handleSubmit(onSubmit)}
                 loading={loading}
                 style={{ marginTop: 8 }}

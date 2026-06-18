@@ -20,7 +20,18 @@ function normalizeNotification(notification) {
  * @param {Object} params - { page, limit, unreadOnly }
  */
 export async function getNotifications(params = {}) {
-  const { data } = await api.get("/api/notifications", { params });
+  const requestParams = { ...params };
+  if (
+    requestParams.unreadOnly !== undefined &&
+    requestParams.unread === undefined
+  ) {
+    requestParams.unread = requestParams.unreadOnly;
+    delete requestParams.unreadOnly;
+  }
+
+  const { data } = await api.get("/api/notifications", {
+    params: requestParams,
+  });
   return {
     notifications: toArray(data?.notifications).map(normalizeNotification),
     unreadCount: data?.unreadCount ?? 0,

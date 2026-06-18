@@ -14,7 +14,7 @@
         "gradleCommand": ":app:assembleDebug"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "http://localhost:3000"
+        "EXPO_PUBLIC_API_URL": "https://craftit-nine.vercel.app"
       }
     },
     "preview": {
@@ -23,13 +23,13 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "http://localhost:3000"
+        "EXPO_PUBLIC_API_URL": "https://craftit-nine.vercel.app"
       }
     },
     "production": {
       "distribution": "store",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://craftit.com"
+        "EXPO_PUBLIC_API_URL": "https://craftit-nine.vercel.app"
       }
     }
   },
